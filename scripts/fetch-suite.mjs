@@ -9,7 +9,7 @@
  *   suite/types.ts       the ConformanceAdapter contract
  *   suite/loader.ts      vector loader (shape validation, id dedupe)
  *   suite/runner.ts      runConformance + report formatting
- *   suite/verify.py      the pure-stdlib Python cross-verifier (BYO-harness precedent)
+ *   suite/core-tier.json the Core selection for this suite
  *   suite/vectors/*.json the committed vector files, byte-for-byte
  *   suite/manifest.json  what was fetched: ref, versions, per-file digests, vectorSetHash
  *
@@ -28,52 +28,17 @@
  * Set GITHUB_TOKEN to raise the GitHub API rate limit (CI does this).
  */
 
-import { createHash } from 'node:crypto';
+import {
+  REPO, PINNED_REF, SUITE_PACKAGE, SUITE_VERSION, EXPECTED_VECTOR_SET_HASH,
+  HARNESS_FILES, sha256Hex, computeVectorSetHash,
+} from './pin.mjs';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const REPO = 'decentralized-identity/kya-os-mcp';
-const PINNED_REF = 'v1.14.1';
-const SUITE_PACKAGE = '@kya-os/mcp';
-
-/**
- * The vector-set hash of the suite at PINNED_REF. Update BOTH constants
- * together when bumping the pin, and check the new value against the signed
- * suite manifest for that release before trusting it.
- */
-const EXPECTED_VECTOR_SET_HASH =
-  'sha256:81d537d4574d3f66d651a03ca41c0b18493b67ea6f3e61aba47d1bda4f3cf49b';
-
-/** Harness files fetched alongside the vectors (all standalone: types-only or node-builtin imports). */
-const HARNESS_FILES = ['types.ts', 'loader.ts', 'runner.ts', 'verify.py'];
-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SUITE_DIR = join(ROOT, 'suite');
 const VECTORS_DIR = join(SUITE_DIR, 'vectors');
-
-function sha256Hex(bytes) {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-
-/**
- * RFC 8785 (JCS) canonicalization, minimal on purpose. The value canonicalized
- * here is exactly an array of [string, string] pairs whose strings are ASCII
- * filenames and lowercase hex digests. For that narrow shape, JSON.stringify IS
- * the JCS form: JCS differs from compact JSON.stringify only in object key
- * ordering (no objects here), number formatting (no numbers here), and string
- * escaping of characters that these ASCII strings never contain. Arrays keep
- * their order in JCS, and we sort the pairs by filename before serializing.
- */
-function jcsCanonicalizePairs(pairs) {
-  return JSON.stringify(pairs);
-}
-
-function computeVectorSetHash(fileDigestPairs) {
-  const sorted = [...fileDigestPairs].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  const jcs = jcsCanonicalizePairs(sorted);
-  return `sha256:${sha256Hex(Buffer.from(jcs, 'utf8'))}`;
-}
 
 async function fetchBytes(url, accept) {
   const headers = { 'user-agent': 'kya-os-conformance-starter' };
@@ -113,15 +78,16 @@ async function main() {
   rmSync(SUITE_DIR, { recursive: true, force: true });
   mkdirSync(VECTORS_DIR, { recursive: true });
 
-  for (const file of HARNESS_FILES) {
+  for (const [file, digest] of Object.entries(HARNESS_FILES)) {
     const bytes = await fetchBytes(rawUrl(`conformance/${file}`));
+    if (sha256Hex(bytes) !== digest) throw new Error('Unexpected harness bytes for ' + file);
     writeFileSync(join(SUITE_DIR, file), bytes);
     console.log(`  suite/${file} (${bytes.length} bytes)`);
   }
 
   const vectorNames = await listVectorFileNames();
   const fileDigestPairs = [];
-  const categories = [];
+  const categories = new Set();
   const vectorFormatVersions = new Set();
   let vectorCount = 0;
 
@@ -134,7 +100,7 @@ async function main() {
     if (typeof parsed?.category !== 'string' || typeof parsed?.version !== 'string' || !Array.isArray(parsed?.vectors)) {
       throw new Error(`Vector file ${name} does not match the published VectorFile shape`);
     }
-    categories.push(parsed.category);
+    categories.add(parsed.category);
     vectorFormatVersions.add(parsed.version);
     vectorCount += parsed.vectors.length;
     console.log(`  suite/vectors/${name} (${parsed.category}, ${parsed.vectors.length} vectors)`);
@@ -146,6 +112,9 @@ async function main() {
   const suiteVersion = [...vectorFormatVersions][0];
 
   const packageJson = JSON.parse((await fetchBytes(rawUrl('package.json'))).toString('utf8'));
+  if (suiteVersion !== SUITE_VERSION || 'v' + packageJson.version !== PINNED_REF) {
+    throw new Error('Pinned suite or package version mismatch');
+  }
   if (packageJson.name !== SUITE_PACKAGE) {
     throw new Error(`Pinned ref package is ${packageJson.name}, expected ${SUITE_PACKAGE}`);
   }
@@ -164,11 +133,11 @@ async function main() {
     vectorSetHash,
     fetchedAt: new Date().toISOString(),
   };
-  writeFileSync(join(SUITE_DIR, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+
 
   console.log('');
   console.log(`Suite: ${SUITE_PACKAGE}@${packageJson.version} (vector format ${suiteVersion})`);
-  console.log(`Categories (${categories.length}): ${manifest.categories.join(', ')}`);
+  console.log(`Categories (${categories.size}): ${manifest.categories.join(', ')}`);
   console.log(`Vectors: ${vectorCount} across ${vectorNames.length} files`);
   console.log(`vectorSetHash: ${vectorSetHash}`);
   console.log('Compare this hash against the signed suite manifest for the pinned release.');
@@ -183,6 +152,7 @@ async function main() {
     process.exit(1);
   }
 
+  writeFileSync(join(SUITE_DIR, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   console.log('Vector-set hash verified against the pinned expectation.');
 }
 

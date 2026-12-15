@@ -28,9 +28,11 @@ import type {
   ConformanceAdapter,
   DelegationChainInput,
   DidResolutionInput,
+  DidWebvhResolutionInput,
   EntityCardInput,
   NegotiationInput,
   SignedProofInput,
+  SignedProofKeyInput,
   StatusListInput,
 } from '../suite/types.js';
 
@@ -53,10 +55,11 @@ export class StarterAdapter implements ConformanceAdapter {
    * TODO: verify a signed detached proof.
    * Reference: builds a ProofVerifier with a clock pinned to `input.now * 1000`
    * and skew `input.skewSeconds`, then verifies `input.proof` (a `{ jws, meta }`
-   * DetachedProof) against `input.publicKeyJwk` - signature, nonce, and
-   * timestamp-skew checks together decide accept/reject.
+   * DetachedProof). For a key-resolution input, retrieve the key from
+   * `input.didDocuments` using the specified key relationship. Otherwise
+   * use `input.publicKeyJwk`. Check the signature, nonce and time bounds.
    */
-  async verifySignedProof(input: SignedProofInput): Promise<AdapterResult> {
+  async verifySignedProof(input: SignedProofInput | SignedProofKeyInput): Promise<AdapterResult> {
     throw new NotImplementedError('verifySignedProof');
   }
 
@@ -104,8 +107,12 @@ export class StarterAdapter implements ConformanceAdapter {
     throw new NotImplementedError('resolveDidWeb');
   }
 
-  /**
-   * TODO: verify a stateless `org.kya-os/proof.v1` holder-of-key proof.
+  /** TODO: verify the supplied did:webvh history and resolution expectations offline. */
+  async resolveDidWebvh(input: DidWebvhResolutionInput): Promise<AdapterResult> {
+    throw new NotImplementedError('resolveDidWebvh');
+  }
+
+  /** TODO: verify a stateless `org.kya-os/proof.v1` holder-of-key proof.
    * Reference: recomputes the detached JWS signature against `input.jwks`
    * (key by `kid`, plus DID-key membership for the proof's `did`), the RFC 8785
    * `requestHash` over `input.request`, `audience === input.expectedAudience`,
@@ -125,6 +132,7 @@ export class StarterAdapter implements ConformanceAdapter {
    * `input.cimdKeyProven`, and, when `input.accountability` is present, an
    * accountability verifier that recomputes the delegation chain
    * (resourceOwner/resource/proofDid join) at the pinned `now`.
+   * Include the EntityCardReport evidence required by the selected vectors.
    */
   async verifyEntityCard(input: EntityCardInput): Promise<AdapterResult> {
     throw new NotImplementedError('verifyEntityCard');

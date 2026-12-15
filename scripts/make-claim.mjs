@@ -10,7 +10,7 @@
  * The conformance program attests exactly the bytes it re-runs at your pinned
  * commit, so this script REFUSES to emit a claim that could not be honestly
  * re-run: a failing or malformed report, a dirty working tree, a full-scope
- * claim that did not run every category, or placeholder metadata.
+ * claim that did not run every pinned vector, or placeholder metadata.
  *
  * Usage:
  *   node scripts/make-claim.mjs --subject https://example.com --level L2
@@ -29,6 +29,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { readPinnedVectors, claimCoverage } from './coverage.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CLAIM_TYPE = 'kya-os-conformance-claim@v1';
@@ -52,49 +53,6 @@ function readJson(path, hint) {
 
 function git(args) {
   return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
-}
-
-/**
- * Enforce the published report contract (examples/report.contract.md), which is
- * exactly what the fetched suite/runner.ts emits. A bring-your-own-harness
- * report must match it field for field.
- */
-function validateReport(report) {
-  if (typeof report !== 'object' || report === null) refuse('report is not an object');
-  if (typeof report.adapter !== 'string' || report.adapter.length === 0) {
-    refuse('report.adapter must be a non-empty string');
-  }
-  if (!Array.isArray(report.results) || report.results.length === 0) {
-    refuse('report.results must be a non-empty array');
-  }
-  const seenIds = new Set();
-  for (const r of report.results) {
-    if (typeof r !== 'object' || r === null) refuse('a report result is not an object');
-    for (const field of ['id', 'category', 'description']) {
-      if (typeof r[field] !== 'string' || r[field].length === 0) {
-        refuse(`result ${JSON.stringify(r.id ?? '?')} is missing string "${field}"`);
-      }
-    }
-    if (r.expected !== 'pass' && r.expected !== 'fail') {
-      refuse(`result ${r.id} has invalid "expected": ${String(r.expected)}`);
-    }
-    if (r.actual !== 'pass' && r.actual !== 'fail' && r.actual !== 'error') {
-      refuse(`result ${r.id} has invalid "actual": ${String(r.actual)}`);
-    }
-    if (typeof r.ok !== 'boolean' || r.ok !== (r.actual === r.expected)) {
-      refuse(`result ${r.id} has "ok" inconsistent with expected/actual`);
-    }
-    if (r.detail !== undefined && typeof r.detail !== 'string') {
-      refuse(`result ${r.id} has non-string "detail"`);
-    }
-    if (seenIds.has(r.id)) refuse(`duplicate vector id in report: ${r.id}`);
-    seenIds.add(r.id);
-  }
-  const passed = report.results.filter((r) => r.ok).length;
-  if (report.total !== report.results.length) refuse('report.total does not equal results.length');
-  if (report.passed !== passed) refuse('report.passed does not equal the count of matching results');
-  if (report.failed !== report.total - passed) refuse('report.failed is inconsistent');
-  if (report.allMatched !== (report.failed === 0)) refuse('report.allMatched is inconsistent');
 }
 
 function resolveRepoUrl(flagValue, pkg) {
@@ -141,33 +99,14 @@ const manifest = readJson(join(ROOT, 'suite', 'manifest.json'), 'Run `npm run fe
 const report = readJson(resolve(ROOT, args.report), 'Run the harness first (`npm run conformance`, or your own harness emitting the report contract).');
 const pkg = readJson(join(ROOT, 'package.json'), 'This script must run inside the starter repo.');
 
-validateReport(report);
-
-if (!report.allMatched) {
-  refuse(
-    `the report does not fully match (${report.failed} of ${report.total} vectors mismatched). ` +
-      'A claim attests a run in which every executed vector matched its expected outcome.',
-  );
+let coverage;
+try {
+  const vectors = readPinnedVectors(join(ROOT, 'suite', 'vectors'), manifest);
+  coverage = claimCoverage(report, vectors, scopeArg);
+} catch (error) {
+  refuse(error instanceof Error ? error.message : String(error));
 }
-
-const suiteCategories = manifest.categories;
-if (!Array.isArray(suiteCategories) || suiteCategories.length === 0) {
-  refuse('suite/manifest.json has no categories; re-run `npm run fetch-suite`');
-}
-const ranCategories = [...new Set(report.results.map((r) => r.category))].sort();
-const unknown = ranCategories.filter((c) => !suiteCategories.includes(c));
-if (unknown.length > 0) {
-  refuse(`report contains categories not in the pinned suite: ${unknown.join(', ')}`);
-}
-const missing = suiteCategories.filter((c) => !ranCategories.includes(c));
-const derivedScope = missing.length === 0 ? 'full' : 'subset';
-const scope = scopeArg ?? derivedScope;
-if (scope === 'full' && missing.length > 0) {
-  refuse(
-    `scope=full but these suite categories were not run: ${missing.join(', ')}. ` +
-      'Run the whole suite, or label the claim honestly with --scope subset.',
-  );
-}
+const { scope, ranCategories } = coverage;
 
 const name = args.name ?? pkg.name;
 const version = args.version ?? pkg.version;
