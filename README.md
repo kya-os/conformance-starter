@@ -7,7 +7,7 @@ Clone to `report.json` in under an hour if your implementation already exists.
 
 Start with the 86 Core vectors or run all 667 normative vectors. Use the pinned specifications and record the results by ID in [the report contract](./examples/report.contract.md). Review the applicable level requirements separately. Passing a selection alone cannot establish a level.
 
-Use the TypeScript adapter or supply a report from another language. The upstream [Python checks](https://github.com/decentralized-identity/kya-os-mcp/tree/v1.29.1/conformance) cover selected paths and require the accompanying modules. For an independent implementation, record ambiguous requirements before consulting reference code.
+Use the TypeScript adapter or supply a report from another language. The upstream [Python checks](https://github.com/decentralized-identity/kya-os-mcp/tree/v1.29.2/conformance) cover selected paths and require the accompanying modules. For an independent implementation, record ambiguous requirements before consulting reference code.
 
 ## What a claim is (read this before submitting)
 
@@ -40,7 +40,7 @@ Set `name`, `version`, and your repo URL in `package.json` to your implementatio
 npm run fetch-suite
 ```
 
-The `@kya-os/mcp` npm tarball does not ship `conformance/` (its files allowlist is `dist`, `schemas`, and docs), so the suite is fetched from GitHub at the pinned ref `v1.29.1` into `suite/`:
+The `@kya-os/mcp` npm tarball does not ship `conformance/` (its files allowlist is `dist`, `schemas`, and docs), so the suite is fetched from GitHub at the pinned ref `v1.29.2` into `suite/`:
 the `ConformanceAdapter` contract (`types.ts`), the loader, runner, Core selection, and 24 vector files (667 vectors across 12 categories).
 The script computes the vector-set hash with the exact published recipe and verifies it against the pinned expectation:
 
@@ -77,7 +77,7 @@ npm run claim -- --subject https://your-org.example --level L2
 
 Merges `report.json`, your package metadata, `git rev-parse HEAD`, and the verified suite hash into `claim.json`.
 It refuses a failing or malformed report, a dirty working tree, `scope: full` without exact pinned vector coverage, and placeholder metadata.
-Levels (`L1` core crypto, `L2` full session, `L3` full delegation) are defined in [CONFORMANCE.md](https://github.com/decentralized-identity/kya-os-mcp/blob/v1.29.1/CONFORMANCE.md); claim the level whose requirements you meet.
+Levels (`L1` core crypto, `L2` full session, `L3` full delegation) are defined in [CONFORMANCE.md](https://github.com/decentralized-identity/kya-os-mcp/blob/v1.29.2/CONFORMANCE.md); claim the level whose requirements you meet.
 
 ### 0:55 - Submit
 
@@ -101,7 +101,7 @@ The program re-runs your suite at `implementation.digest.gitCommit` and attests 
   "categories": ["..."],
   "suite": {
     "package": "@kya-os/mcp",
-    "packageVersion": "1.29.1",
+    "packageVersion": "1.29.2",
     "suiteVersion": "1.18.0",
     "vectorSetHash": "sha256:..."
   },
@@ -113,7 +113,7 @@ The program re-runs your suite at `implementation.digest.gitCommit` and attests 
 The vector-set hash recipe, exactly:
 per vector file, SHA-256 of the raw committed bytes; build the array of `[filename, hexdigest]` pairs sorted by filename; canonicalize that array with RFC 8785 JCS; SHA-256 the JCS bytes; prefix `sha256:`.
 
-## The suite at v1.29.1
+## The suite at v1.29.2
 
 | category | vectors | adapter method |
 | --- | --- | --- |

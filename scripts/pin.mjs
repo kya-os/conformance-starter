@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export const REPO = 'decentralized-identity/kya-os-mcp';
-export const PINNED_REF = 'v1.29.1';
+export const PINNED_REF = 'v1.29.2';
 export const SUITE_PACKAGE = '@kya-os/mcp';
 export const SUITE_VERSION = '1.18.0';
 export const EXPECTED_VECTOR_SET_HASH = 'sha256:2203c5d0cf559bde05084d8eefbcd7cc82ff0f8df09435318e2161084b7c2463';
