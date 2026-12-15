@@ -29,6 +29,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Check claim coverage rules
+        run: npm test
+
       # The run gates the job once the adapter is real. Until then it is
       # informational only. "Real" means either the NotImplementedError stubs
       # are gone from src/adapter.ts, or the repo variable REPORT_EXPECTED is
@@ -80,7 +83,7 @@ jobs:
           }
           if (existsSync('report.json')) {
             const r = read('report.json');
-            lines.push('', `Report: **${r.passed}/${r.total} matched** (adapter: ${r.adapter})${r.allMatched ? '' : ' - NOT submission-ready'}`);
+            lines.push('', `Report: **${r.passed}/${r.total} matched** (${r.skipped} skipped, adapter: ${r.adapter})${r.allMatched && r.passed > 0 ? '' : ' - NOT submission-ready'}`);
           } else {
             lines.push('', 'No report.json was produced.');
           }

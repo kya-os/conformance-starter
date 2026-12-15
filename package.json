@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.json",
     "conformance": "npm run build && node dist/src/run.js",
-    "claim": "node scripts/make-claim.mjs"
+    "claim": "node scripts/make-claim.mjs",
+    "test": "node --test scripts/coverage.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
